@@ -1,0 +1,12 @@
+[project]
+name = "comfyui-gasdyueer-tools"
+version = "0.1.0"
+description = "ComfyUI plugin providing various AI image generation workflow tools"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "torch",
+    "numpy",
+    "Pillow",
+    "onnxruntime"
+]
