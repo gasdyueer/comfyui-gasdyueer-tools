@@ -120,7 +120,7 @@ def tag_image(image: Image.Image, model_name: str, threshold=0.35, character_thr
     return result
 
 
-class LoadImagesFromDirWithWD14Tagger:
+class InterrogateImagesBetter:
     @classmethod
     def INPUT_TYPES(s):
         models = get_installed_models() or ["wd-v1-4-moat-tagger-v2"]
@@ -280,11 +280,115 @@ class LoadImagesFromDirWithWD14Tagger:
             return {"ui": {"tags": tags_list}, "result": (num_loaded_images, tags_list)}
 
 
+class LoadImagesListFromDir:
+    @classmethod
+    def INPUT_TYPES(s):
+        return {
+            "required": {
+                "directory": ("STRING", {"default": ""}),
+                "is_load_subfolder": ("BOOLEAN", {"default": False, "label_on": "enabled", "label_off": "disabled"}),
+            },
+            "optional": {
+                "image_load_cap": ("INT", {"default": 0, "min": 0, "step": 1}),
+                "start_index": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "step": 1}),
+                "load_always": ("BOOLEAN", {"default": False, "label_on": "enabled", "label_off": "disabled"}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("IMAGE", "MASK", "FILE PATH")
+    OUTPUT_IS_LIST = (True, True, True)
+
+    FUNCTION = "load_images"
+
+    CATEGORY = "Gasdyueer/image_marking_tool"
+
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        if 'load_always' in kwargs and kwargs['load_always']:
+            return float("NaN")
+        else:
+            return hash(frozenset(kwargs))
+
+    def load_images(self, directory: str, is_load_subfolder: bool, image_load_cap: int = 0, start_index: int = 0, load_always=False):
+        if not os.path.isdir(directory):
+            raise FileNotFoundError(f"Directory '{directory}' cannot be found.")
+        if is_load_subfolder:
+            dir_files = []
+            for root, dirs, files in os.walk(directory):
+                if root == directory:
+                    # 只处理一级子文件夹
+                    for subdir in dirs:
+                        subdir_path = os.path.join(root, subdir)
+                        for file in os.listdir(subdir_path):
+                            if os.path.isfile(os.path.join(subdir_path, file)):
+                                dir_files.append(os.path.join(subdir_path, file))
+                    # 也包括根目录的文件
+                    for file in files:
+                        dir_files.append(os.path.join(root, file))
+                else:
+                    # 如果需要递归，可以在这里添加，但目前只处理一级子文件夹
+                    pass
+        else:
+            dir_files = os.listdir(directory)
+        if len(dir_files) == 0:
+            raise FileNotFoundError(f"No files in directory '{directory}'.")
+
+        # Filter files by extension
+        valid_extensions = ['.jpg', '.jpeg', '.png', '.webp']
+        if jxl_support_enabled:
+            valid_extensions.append('.jxl')
+        dir_files = [f for f in dir_files if any(f.lower().endswith(ext) for ext in valid_extensions)]
+
+        dir_files = sorted(dir_files)
+
+        # start at start_index
+        dir_files = dir_files[start_index:]
+
+        images = []
+        masks = []
+        file_paths = []
+
+        limit_images = False
+        if image_load_cap > 0:
+            limit_images = True
+        image_count = 0
+
+        for image_path in dir_files:
+            if os.path.isdir(image_path) and os.path.exists(image_path):
+                continue
+            if limit_images and image_count >= image_load_cap:
+                break
+            i = Image.open(image_path)
+            i = ImageOps.exif_transpose(i)
+            image = i.convert("RGB")
+            image = np.array(image).astype(np.float32) / 255.0
+            image = torch.from_numpy(image)[None,]
+
+            if 'A' in i.getbands():
+                mask = np.array(i.getchannel('A')).astype(np.float32) / 255.0
+                mask = 1. - torch.from_numpy(mask)
+            else:
+                mask = torch.zeros((64, 64), dtype=torch.float32, device="cpu")
+
+            images.append(image)
+            masks.append(mask)
+            file_paths.append(str(image_path))
+            image_count += 1
+
+        return (images, masks, file_paths)
+
+
+# 模块功能描述
+NODE_DESCRIPTION = "WD14图像标签工具，支持批量图像标签识别和从目录加载图像列表"
+
 # 注册节点
 NODE_CLASS_MAPPINGS = {
-    "LoadImagesFromDirWithWD14Tagger": LoadImagesFromDirWithWD14Tagger
+    "InterrogateImagesBetter": InterrogateImagesBetter,
+    "LoadImagesListFromDir": LoadImagesListFromDir
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "LoadImagesFromDirWithWD14Tagger": "批量加载图像并添加WD14标签"
+    "InterrogateImagesBetter": "批量加载图像并添加WD14标签",
+    "LoadImagesListFromDir": "从目录加载图像列表"
 }

@@ -1,6 +1,9 @@
 import torch
 from PIL import Image
 import numpy as np
+import os
+import re
+import logging
 
 # 假设 MAX_RESOLUTION 在外部定义
 MAX_RESOLUTION = 8192
@@ -172,11 +175,161 @@ class GasdyueerSmartScaler:
         return (torch.cat(results, dim=0),)
 
 
+class LoadImageListGasdyueer:
+
+    @classmethod
+    def INPUT_TYPES(s):
+        return {"required": {"input_path": ("STRING", {"default": '', "multiline": False}),
+                             "start_index": ("INT", {"default": 0, "min": 0, "max": 99999}),
+                             "max_images": ("INT", {"default": 1, "min": 1, "max": 99999}),
+                             "resolution": ("STRING", {"default": '', "multiline": False}),
+               },
+        }
+    RETURN_TYPES = ("IMAGE", "MASK", "INT", "STRING", "INT", "INT", "INT",  )
+    RETURN_NAMES = ("IMAGE", "MASK", "index", "filename", "width", "height", "list_length",  )
+    OUTPUT_IS_LIST = (True, True, True, True, False, False, False, False)
+    FUNCTION = "make_list"
+    CATEGORY = "Gasdyueer/Image"
+
+
+    def get_all_resolutions_types_of_images(self, input_path=None):
+        in_path = input_path if input_path else ''
+        resolutions = set()
+        file_list = sorted(os.listdir(in_path), key=lambda s: sum(((s, int(n)) for s, n in re.findall(r'(\D+)(\d+)', 'a%s0' % s)), ()))
+        for filename in file_list:
+            img_path = os.path.join(in_path, filename)
+            try:
+                img = Image.open(img_path).convert("RGB")
+                resolutions.add(img.size)  # (width, height)
+            except Exception as e:
+                logging.error(f"Error loading image {img_path}: {e}")
+                continue
+        return list(resolutions)
+    def make_list(self, start_index, max_images, input_path=None, resolution=''):
+
+        # Set the input path
+        in_path = input_path if input_path else ''
+
+        # resolution filter
+        if resolution:
+            match = re.match(r'(\d+)[xX](\d+)', resolution.strip())
+            if match:
+                res_width = int(match.group(1))
+                res_height = int(match.group(2))
+            else:
+                return (None, None, [], [], 0, 0, 0, )
+
+        # Check if the folder is empty
+        if not os.listdir(in_path):
+            return (None, None, [], [], 0, 0, 0, )
+
+        file_list = sorted(os.listdir(in_path), key=lambda s: sum(((s, int(n)) for s, n in re.findall(r'(\D+)(\d+)', 'a%s0' % s)), ()))
+
+        # Filter files by resolution if specified
+        if resolution:
+            filtered_files = []
+            for filename in file_list:
+                img_path = os.path.join(in_path, filename)
+                try:
+                    img = Image.open(img_path).convert("RGB")
+                    if img.size == (res_width, res_height):
+                        filtered_files.append(filename)
+                except Exception as e:
+                    logging.error(f"Error loading image {img_path}: {e}")
+                    continue
+            file_list = filtered_files
+
+            if not file_list:
+                return (None, None, [], [], 0, 0, 0, )
+
+        image_list = []
+        mask_list = []
+        index_list = []
+        filename_list = []
+
+        # Ensure start_index is within bounds
+        start_index = max(0, min(start_index, len(file_list) - 1))
+        end_index = min(start_index + max_images, len(file_list))
+
+        if start_index >= len(file_list):
+            return (None, None, [], [], 0, 0, 0, )
+
+        for num in range(start_index, end_index):
+            filename = file_list[num]
+            img_path = os.path.join(in_path, filename)
+
+            try:
+                img = Image.open(img_path).convert("RGB")
+                tensor_img = pil2tensor(img)
+                image_list.append(tensor_img)  # 直接添加到列表中，不进行拼接
+
+                # Mask: 使用 RGBA 的 alpha 通道，但先转成 RGBA
+                img_rgba = Image.open(img_path).convert("RGBA")
+                tensor_rgba = pil2tensor(img_rgba)
+                mask = tensor_rgba[:, :, :, 3] if tensor_rgba.shape[3] == 4 else torch.ones_like(tensor_rgba[:, :, :, 0])
+                mask_list.append(mask.unsqueeze(0))  # 确保是 [1, H, W]
+
+                index_list.append(num)
+                filename_list.append(filename)
+
+            except Exception as e:
+                logging.error(f"Error loading image {img_path}: {e}")
+                continue
+
+        if not image_list:
+            return (None, None, [], [], 0, 0, 0, )
+
+        list_length = len(image_list)
+        # 返回单个图像和mask，而不是拼接后的张量
+        images_out = image_list  # 每个图像是一个单独的张量
+        masks_out = mask_list   # 每个mask也是一个单独的张量
+
+        # 如果需要，可以选择返回第一个图像的宽高，或者根据需求调整
+        first_image = Image.open(os.path.join(in_path, file_list[start_index])).convert("RGB")
+        width, height = first_image.size
+        return (images_out, masks_out, index_list, filename_list, width, height, list_length,)
+
+class GetResolutionsOfImagesGasdyueer:
+
+    @classmethod
+    def INPUT_TYPES(s):
+        return {"required": {"input_path": ("STRING", {"default": '', "multiline": False}),
+               },
+        }
+    RETURN_TYPES = ("STRING",)
+    FUNCTION = "get_resolutions"
+    CATEGORY = "Gasdyueer/Image"
+
+
+    def get_resolutions(self, input_path=None):
+
+        in_path = input_path if input_path else ''
+
+        resolutions = set()
+        file_list = sorted(os.listdir(in_path), key=lambda s: sum(((s, int(n)) for s, n in re.findall(r'(\D+)(\d+)', 'a%s0' % s)), ()))
+        for filename in file_list:
+            img_path = os.path.join(in_path, filename)
+            try:
+                img = Image.open(img_path).convert("RGB")
+                resolutions.add(img.size)  # (width, height)
+            except Exception as e:
+                logging.error(f"Error loading image {img_path}: {e}")
+                continue
+        resolutions_content = '宽x高: '+', '.join([f"{res[0]}x{res[1]}" for res in resolutions])
+        return (resolutions_content,)
+
+# 模块功能描述
+NODE_DESCRIPTION = "基础图像处理工具集，包含智能缩放、批量加载图像列表、获取图像分辨率等功能"
+
 # 注册节点
 NODE_CLASS_MAPPINGS = {
-    "GasdyueerSmartScaler": GasdyueerSmartScaler
+    "GasdyueerSmartScaler": GasdyueerSmartScaler,
+    "LoadImageListGasdyueer": LoadImageListGasdyueer,
+    "GetResolutionsOfImagesGasdyueer": GetResolutionsOfImagesGasdyueer,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "GasdyueerSmartScaler": "智能图像缩放器"
+    "GasdyueerSmartScaler": "智能图像缩放器",
+    "LoadImageListGasdyueer": "加载图像列表Gasdyueer",
+    "GetResolutionsOfImagesGasdyueer": "获取图像分辨率Gasdyueer",
 }

@@ -1,6 +1,6 @@
 
-import comfy.utils
-import comfy.sd
+import comfy.utils  # type: ignore
+import comfy.sd  # type: ignore
 import configparser
 import os
 
@@ -58,6 +58,9 @@ class LoraLoaderFromDirModelOnly:
 
         model_lora, clip_lora = comfy.sd.load_lora_for_models(model, clip, lora, strength_model, strength_clip)
         return (model_lora, clip_lora)
+# 模块功能描述
+NODE_DESCRIPTION = "从指定目录加载LoRA模型并应用到Stable Diffusion模型"
+
 NODE_CLASS_MAPPINGS = {
     "LoraLoaderFromDirModelOnly": LoraLoaderFromDirModelOnly,
 }

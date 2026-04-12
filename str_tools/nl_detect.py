@@ -86,6 +86,9 @@ class NLDetectFilter:
         return (filtered_result, nl_result)
 
 
+# 模块功能描述
+NODE_DESCRIPTION = "自然语言检测过滤器，通过字符阈值检测并过滤包含自然语言的文本行"
+
 # 注册节点
 NODE_CLASS_MAPPINGS = {
     "NLDetectFilter": NLDetectFilter
