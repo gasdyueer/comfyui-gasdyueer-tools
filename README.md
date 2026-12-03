@@ -71,13 +71,13 @@
 编辑 `config.ini` 文件：
 ```ini
 [TrainedLoraPath]
-path = "E:\AI\Comfyui_new\ComfyUI\output\loras"
+path = "D:\ComfyUI\output\loras"
 ```
 
 **重要**:
 1. 将路径修改为你本地ComfyUI安装目录中`output/loras`文件夹的实际路径
 2. 需要在ComfyUI项目文件夹内的`output`目录下建立`loras`文件夹，用于存放训练好的LoRA模型文件
-3. 可以使用相对路径（如`"output/loras"`）或绝对路径（如`"E:\AI\Comfyui_new\ComfyUI\output\loras"`）
+3. 可以使用相对路径（如`"output/loras"`）或绝对路径（如`"D:\ComfyUI\output\loras"`）
 4. 路径分隔符使用双反斜杠`\\`或正斜杠`/`均可
 
 ### WD14模型配置
